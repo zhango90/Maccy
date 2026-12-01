@@ -111,8 +111,8 @@ class Clipboard {
 
     pasteboard.setString("", forType: .fromMaccy)
     pasteboard.setString(item.application ?? "", forType: .source)
-    // Vault passwords: concealed, so no clipboard manager (Maccy included) records them.
-    if item.application == PasswordVault.entryMarker {
+    // Vault fields: concealed, so no clipboard manager (Maccy included) records them.
+    if [PasswordVault.entryMarker, PasswordVault.fieldMarker].contains(item.application) {
       pasteboard.setString("", forType: .concealed)
     }
     sync()

@@ -4,7 +4,7 @@ A personal fork of [Maccy](https://github.com/p0deje/Maccy) that also searches
 the owner's password vault on stuff.zhango.it.
 
 - Type at least two letters in Maccy: matching vault entries appear below the
-  history (🔑 name — user · site). Enter copies the password marked as
+  history: 🔑 the password, 👤 the username, 🌐 the site. Enter copies it marked as
   concealed, so Maccy and other clipboard managers do not record it.
 - While the vault is locked, the row "Cerca … nelle password" opens the hub's
   `/vault/unlock` page in a system browser sheet: confirm with the passkey

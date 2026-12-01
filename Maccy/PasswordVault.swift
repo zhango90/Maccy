@@ -26,6 +26,8 @@ final class PasswordVault: NSObject, ASWebAuthenticationPresentationContextProvi
   static let entryMarker = "it.zhango.maccy.vault.entry"
   static let unlockMarker = "it.zhango.maccy.vault.unlock"
   static let infoMarker = "it.zhango.maccy.vault.info"
+  /// Username and site rows: copied like the password, also kept out of the history.
+  static let fieldMarker = "it.zhango.maccy.vault.field"
 
   private static let handoffInfo = Data("stuff-vault/handoff/v1".utf8)
   private static let minimumQueryLength = 2
@@ -69,7 +71,7 @@ final class PasswordVault: NSObject, ASWebAuthenticationPresentationContextProvi
       guard !found.isEmpty else {
         return [Self.marked(Self.infoMarker, title: "🔑 Nessuna password per \"\(query)\" (\(entries.count) nel vault)")]
       }
-      return found.map(Self.row(for:))
+      return found.flatMap(Self.rows(for:))
     case .unlocking:
       return [Self.marked(Self.unlockMarker, title: "🔑 Sblocco password in corso…")]
     case .locked:
@@ -85,7 +87,7 @@ final class PasswordVault: NSObject, ASWebAuthenticationPresentationContextProvi
     case Self.unlockMarker:
       unlock()
       return true
-    case Self.entryMarker:
+    case Self.entryMarker, Self.fieldMarker:
       restartLockTimer()
       return false
     case Self.infoMarker:
@@ -96,19 +98,34 @@ final class PasswordVault: NSObject, ASWebAuthenticationPresentationContextProvi
   }
 
   static func isVaultRow(_ item: HistoryItem) -> Bool {
-    [entryMarker, unlockMarker, infoMarker].contains(item.application)
+    [entryMarker, fieldMarker, unlockMarker, infoMarker].contains(item.application)
   }
 
-  private static func row(for entry: Entry) -> HistoryItemDecorator {
-    // String plus the "concealed" marker: Maccy and other clipboard managers
-    // do not record it (http://nspasteboard.org).
-    let item = HistoryItem(contents: [
-      HistoryItemContent(type: NSPasteboard.PasteboardType.string.rawValue, value: Data(entry.password.utf8)),
-      HistoryItemContent(type: NSPasteboard.PasteboardType.concealed.rawValue, value: Data())
-    ])
+  /// The password, then the username and the site when the entry has them.
+  /// Clipboard.copy marks all of them concealed (http://nspasteboard.org).
+  private static func rows(for entry: Entry) -> [HistoryItemDecorator] {
     let details = [entry.username, host(of: entry.url)].filter { !$0.isEmpty }.joined(separator: " · ")
-    item.title = details.isEmpty ? "🔑 \(entry.name)" : "🔑 \(entry.name) — \(details)"
-    item.application = entryMarker
+    var rows = [
+      copyRow(
+        entry.password, marker: entryMarker,
+        title: details.isEmpty ? "🔑 \(entry.name)" : "🔑 \(entry.name) — \(details)"
+      )
+    ]
+    if !entry.username.isEmpty {
+      rows.append(copyRow(entry.username, marker: fieldMarker, title: "👤 \(entry.name): \(entry.username)"))
+    }
+    if !entry.url.isEmpty {
+      rows.append(copyRow(entry.url, marker: fieldMarker, title: "🌐 \(entry.name): \(entry.url)"))
+    }
+    return rows
+  }
+
+  private static func copyRow(_ text: String, marker: String, title: String) -> HistoryItemDecorator {
+    let item = HistoryItem(contents: [
+      HistoryItemContent(type: NSPasteboard.PasteboardType.string.rawValue, value: Data(text.utf8))
+    ])
+    item.title = title
+    item.application = marker
     return HistoryItemDecorator(item)
   }
 
