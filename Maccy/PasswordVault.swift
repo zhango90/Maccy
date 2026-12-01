@@ -127,7 +127,7 @@ final class PasswordVault: NSObject, ASWebAuthenticationPresentationContextProvi
 
   private func restartLockTimer() {
     lockTimer?.invalidate()
-    lockTimer = Timer.scheduledTimer(withTimeInterval: Self.autoLockAfter, repeats: false) { _ in
+    lockTimer = Timer.scheduledTimer(withTimeInterval: Self.autoLockAfter, repeats: false) { @Sendable _ in
       Task { @MainActor in PasswordVault.shared.lock() }
     }
   }
@@ -181,7 +181,10 @@ final class PasswordVault: NSObject, ASWebAuthenticationPresentationContextProvi
       URLQueryItem(name: "wrapped", value: stored.wrappedKey.base64ToURL),
       URLQueryItem(name: "iv", value: stored.iv.base64ToURL)
     ]
-    let session = ASWebAuthenticationSession(url: url.url!, callbackURLScheme: Self.callbackScheme) { callback, error in
+    // macOS calls this on a background queue: a @Sendable closure, not one
+    // isolated to the main actor (Swift traps on that mismatch).
+    let session = ASWebAuthenticationSession(url: url.url!, callbackURLScheme: Self.callbackScheme) {
+      @Sendable callback, error in
       Task { @MainActor in
         PasswordVault.shared.finishHandOff(callback, error, oneTimeKey: oneTimeKey, vault: vault)
       }
@@ -290,19 +293,19 @@ final class PasswordVault: NSObject, ASWebAuthenticationPresentationContextProvi
 
 private struct Backup: Decodable { let vaults: [StoredVault] }
 
-struct StoredVault: Decodable {
+struct StoredVault: Decodable, Sendable {
   let keys: [StoredKey]
   let entries: [StoredEntry]
 }
 
-struct StoredKey: Decodable {
+struct StoredKey: Decodable, Sendable {
   let credentialId: String
   let prfSalt: String
   let wrappedKey: String
   let iv: String
 }
 
-struct StoredEntry: Decodable {
+struct StoredEntry: Decodable, Sendable {
   let ciphertext: String
   let iv: String
 }
