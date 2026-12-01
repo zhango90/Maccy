@@ -25,6 +25,7 @@ final class PasswordVault: NSObject, ASWebAuthenticationPresentationContextProvi
   /// Marks the rows this file adds to the history list; they are never stored.
   static let entryMarker = "it.zhango.maccy.vault.entry"
   static let unlockMarker = "it.zhango.maccy.vault.unlock"
+  static let infoMarker = "it.zhango.maccy.vault.info"
 
   private static let handoffInfo = Data("stuff-vault/handoff/v1".utf8)
   private static let minimumQueryLength = 2
@@ -44,7 +45,9 @@ final class PasswordVault: NSObject, ASWebAuthenticationPresentationContextProvi
     case failed(String)
   }
 
-  private(set) var state: State = .locked
+  private(set) var state: State = .locked {
+    didSet { Self.log("state \(state)") }
+  }
   @ObservationIgnored private var entries: [Entry] = []
   @ObservationIgnored private var lockTimer: Timer?
   @ObservationIgnored private var session: ASWebAuthenticationSession?
@@ -58,18 +61,21 @@ final class PasswordVault: NSObject, ASWebAuthenticationPresentationContextProvi
 
     switch state {
     case .unlocked:
-      return entries
-        .filter { entry in
-          [entry.name, entry.url, entry.username, entry.group]
-            .contains { $0.localizedCaseInsensitiveContains(query) }
-        }
-        .map(Self.row(for:))
+      let found = entries.filter { entry in
+        [entry.name, entry.url, entry.username, entry.group]
+          .contains { $0.localizedCaseInsensitiveContains(query) }
+      }
+      // Says the vault is open, so an empty result is not mistaken for a locked one.
+      guard !found.isEmpty else {
+        return [Self.marked(Self.infoMarker, title: "🔑 Nessuna password per \"\(query)\" (\(entries.count) nel vault)")]
+      }
+      return found.map(Self.row(for:))
     case .unlocking:
-      return [Self.unlockRow(title: "🔑 Sblocco password in corso…")]
+      return [Self.marked(Self.unlockMarker, title: "🔑 Sblocco password in corso…")]
     case .locked:
-      return [Self.unlockRow(title: "🔑 Cerca \"\(query)\" nelle password (sblocca con la passkey)")]
+      return [Self.marked(Self.unlockMarker, title: "🔑 Cerca \"\(query)\" nelle password (sblocca con la passkey)")]
     case .failed(let reason):
-      return [Self.unlockRow(title: "🔑 Sblocco non riuscito (\(reason)): riprova")]
+      return [Self.marked(Self.unlockMarker, title: "🔑 Sblocco non riuscito (\(reason)): riprova")]
     }
   }
 
@@ -82,13 +88,15 @@ final class PasswordVault: NSObject, ASWebAuthenticationPresentationContextProvi
     case Self.entryMarker:
       restartLockTimer()
       return false
+    case Self.infoMarker:
+      return true
     default:
       return false
     }
   }
 
   static func isVaultRow(_ item: HistoryItem) -> Bool {
-    item.application == entryMarker || item.application == unlockMarker
+    [entryMarker, unlockMarker, infoMarker].contains(item.application)
   }
 
   private static func row(for entry: Entry) -> HistoryItemDecorator {
@@ -104,15 +112,29 @@ final class PasswordVault: NSObject, ASWebAuthenticationPresentationContextProvi
     return HistoryItemDecorator(item)
   }
 
-  private static func unlockRow(title: String) -> HistoryItemDecorator {
+  private static func marked(_ marker: String, title: String) -> HistoryItemDecorator {
     let item = HistoryItem(contents: [])
     item.title = title
-    item.application = unlockMarker
+    item.application = marker
     return HistoryItemDecorator(item)
   }
 
   private static func host(of url: String) -> String {
     URL(string: url)?.host() ?? url
+  }
+
+  /// Steps and errors only, never a key or a password.
+  nonisolated static func log(_ line: String) {
+    let url = FileManager.default.homeDirectoryForCurrentUser
+      .appending(path: "Library/Logs/maccy-vault.log")
+    let text = "\(Date.now.ISO8601Format()) \(line)\n"
+    if let handle = try? FileHandle(forWritingTo: url) {
+      handle.seekToEndOfFile()
+      handle.write(Data(text.utf8))
+      try? handle.close()
+    } else {
+      try? Data(text.utf8).write(to: url)
+    }
   }
 
   // MARK: - Lock
@@ -161,6 +183,7 @@ final class PasswordVault: NSObject, ASWebAuthenticationPresentationContextProvi
     request.setValue("Bearer \(try Self.backupToken())", forHTTPHeaderField: "Authorization")
     let (data, response) = try await URLSession.shared.data(for: request)
     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+    Self.log("backup download \(status), \(data.count) bytes")
     guard status == 200 else { throw VaultError("l'hub risponde \(status)") }
     let backup = try JSONDecoder().decode(Backup.self, from: data)
     // The hub keeps one vault per admin; the owner is the only one with a vault.
@@ -194,6 +217,7 @@ final class PasswordVault: NSObject, ASWebAuthenticationPresentationContextProvi
     session.prefersEphemeralWebBrowserSession = true
     self.session = session
     NSApp.activate(ignoringOtherApps: true)
+    Self.log("passkey sheet starting")
     guard session.start() else { throw VaultError("impossibile aprire la finestra della passkey") }
   }
 
@@ -204,6 +228,7 @@ final class PasswordVault: NSObject, ASWebAuthenticationPresentationContextProvi
     vault: StoredVault
   ) {
     session = nil
+    Self.log("sheet returned: host \(callback?.host() ?? "none"), error \(error.map { String(describing: $0) } ?? "none")")
     do {
       if let error {
         if (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin {
