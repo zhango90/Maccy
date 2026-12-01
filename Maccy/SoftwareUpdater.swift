@@ -11,8 +11,9 @@ class SoftwareUpdater {
   private var updater: SPUUpdater
   private var automaticallyChecksForUpdatesObservation: NSKeyValueObservation?
 
+  // This fork must never update itself to the official Maccy.
   private let updaterController = SPUStandardUpdaterController(
-    startingUpdater: true,
+    startingUpdater: false,
     updaterDelegate: nil,
     userDriverDelegate: nil
   )

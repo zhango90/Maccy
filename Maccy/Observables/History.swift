@@ -301,7 +301,8 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   @MainActor
   func delete(_ item: HistoryItemDecorator?) {
-    guard let item else { return }
+    // Vault rows are not in the history: nothing to delete.
+    guard let item, !PasswordVault.isVaultRow(item.item) else { return }
 
     cleanup(item)
     withLogging("Removing history item") {
@@ -348,6 +349,12 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   @MainActor
   func select(_ item: HistoryItemDecorator?, flags modifierFlags: NSEvent.ModifierFlags) {
     guard let item else {
+      return
+    }
+
+    // "Sblocca password" opens the passkey sheet instead of copying.
+    if MainActor.assumeIsolated({ PasswordVault.shared.handleSelection(of: item.item) }) {
+      AppState.shared.popup.close()
       return
     }
 
@@ -468,7 +475,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   @MainActor
   func togglePin(_ item: HistoryItemDecorator?) {
-    guard let item else { return }
+    guard let item, !PasswordVault.isVaultRow(item.item) else { return }
 
     let wasPinned = item.isPinned
     pinManager.toggle(item)
@@ -529,8 +536,20 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     filteredUnpinnedItems = filteredItems(
       from: search.search(string: searchQuery, within: allUnpinnedItems)
     )
+    // The owner's password vault answers the same search, below the history.
+    filteredUnpinnedItems += MainActor.assumeIsolated {
+      PasswordVault.shared.rows(for: searchQuery)
+    }
 
     updateUnpinnedShortcuts()
+  }
+
+  /// Shows the vault rows again after the vault locks or unlocks.
+  @MainActor
+  func refreshVaultRows() {
+    guard !searchQuery.isEmpty else { return }
+    updateSearchResults()
+    AppState.shared.popup.needsResize = true
   }
 
   private func filteredItems(from results: [Search.SearchResult]) -> [HistoryItemDecorator] {

@@ -3,3 +3,8 @@ Maccy.xcodeproj/project.xcworkspace/xcshareddata
 .idea
 .DS_Store
 Maccy/.DS_Store
+
+# Local builds of the vault fork (vault/build.sh)
+build/
+build.log
+build-resolve.log
