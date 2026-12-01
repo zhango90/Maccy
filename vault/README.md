@@ -14,7 +14,9 @@ the owner's password vault on stuff.zhango.it.
   keychain item `stuff-vault-backup` (created by the hub's
   `scripts/vault-backup/install.sh`).
 
-Build and install (ad-hoc signed, no Apple developer account):
+Build and install (no Apple developer account): signed with the self-signed
+"Maccy Local Signing" identity when the login keychain has it, so macOS keeps
+the app's permissions across builds; ad-hoc otherwise.
 
 ```sh
 vault/build.sh   # installs ~/Applications/Maccy.app
