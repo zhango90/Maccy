@@ -105,6 +105,8 @@ struct ToolbarView: View {
   private var editItemEnabled: Bool {
     guard appState.navigator.selection.count == 1 else { return false }
     guard let item = appState.navigator.selection.first else { return false }
+    // Vault rows are not history: nothing to edit, and editing would show the password.
+    guard !PasswordVault.isVaultRow(item.item) else { return false }
     return item.hasPlainText || item.hasRichText || item.hasImage
   }
 

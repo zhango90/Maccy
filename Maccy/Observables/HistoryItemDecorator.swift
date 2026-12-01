@@ -255,6 +255,11 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   }
 
   private func synchronizeItemText() {
+    // A vault password is never shown, not even in the preview pane.
+    if item.application == PasswordVault.entryMarker {
+      previewText = SizedString("••••••••")
+      return
+    }
     previewText = withObservationTracking {
       SizedString(item.previewableText, maxParagraphBytes: Self.previewMaxParagraphSize)
     } onChange: { [weak self] in
